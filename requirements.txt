@@ -1,0 +1,7 @@
+# Python 3.10-3.12 (MediaPipe does not support newer versions yet)
+mediapipe
+opencv-python
+scikit-learn
+pandas
+matplotlib
+joblib
