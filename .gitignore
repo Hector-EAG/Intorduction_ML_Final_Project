@@ -1,0 +1,7 @@
+# Local Python environment
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# MediaPipe pose models: downloaded automatically by the notebook (5-30 MB each)
+models/*.task
