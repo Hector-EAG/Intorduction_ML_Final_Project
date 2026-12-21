@@ -8,15 +8,19 @@ Pipeline: webcam frame → [MediaPipe Pose](https://ai.google.dev/edge/mediapipe
 
 | Path | What it is |
 |---|---|
-| `data/<class>/<person>_<number>.jpg` | Labeled images. The part before the first `_` is the person ID. |
-| `landmarks_raw.csv` | MediaPipe landmarks for every image (cache, rebuilt by the notebook). |
-| `training/training.ipynb` | Extracts landmarks, computes features, compares models, saves the best one. |
+| `data/<class>/<person>_<number>.jpg` | Labeled images. **Not in git** (volunteer privacy): they live in the team's shared Google Drive. The part before the first `_` is the person ID. |
+| `tools/capture.py` | Webcam tool that records labeled samples (see *Adding data*). |
+| `training/preprocessing.ipynb` | Images → MediaPipe landmarks → `landmarks_raw.csv`. The only step that needs the images. |
+| `landmarks_raw.csv` | MediaPipe landmarks for every image. |
+| `landmarks_extra.csv` | Landmark-only samples recorded with `capture.py --no-images` (no photo exists). Created on first use. |
+| `training/training.ipynb` | Reads both CSVs, computes features, compares models, saves the best one. |
 | `training/posture.py` | Feature code, shared by training and the live app. |
 | `models/posture_clf.joblib` | Trained classifier with its feature list and the pose model it expects. |
 
-## Running the notebook
+## Running the notebooks
 
-**Colab:** open `training/training.ipynb` with the badge at its top. It installs MediaPipe and clones this repo.
+**Colab:** open a notebook with the badge at its top; it clones this repo. For `preprocessing.ipynb`, first upload the images
+as `data.zip` (with a `data/` folder inside) to the Colab file panel. `training.ipynb` needs no images.
 
 **Locally:** use Python 3.10–3.12 (MediaPipe does not support newer versions yet).
 
@@ -26,16 +30,34 @@ python -m venv .venv
 pip install -r requirements.txt ipykernel
 ```
 
-Then open the notebook and choose `.venv` as the kernel. MediaPipe pose models download to `models/` on first run.
+Then open a notebook and choose `.venv` as the kernel. To run `preprocessing.ipynb` locally, download the images from the Drive into `data/`. MediaPipe pose models download to `models/` on first run.
 
 ## Adding data
 
-Save images as `data/<class>/<person>_<number>.jpg`, for example `data/slouched/p2_014.jpg`, and rerun the notebook.
-Use a new person ID for each person. With two or more people, the notebook evaluates by leaving one person out,
-which measures how well the model works on someone it has never seen.
+Record new samples with the capture tool, from the repo root with the environment active:
+
+```bash
+python tools/capture.py --person p4                # saves photos to data/<class>/p4_<number>.jpg
+python tools/capture.py --person p5 --no-images    # saves landmarks only, never a photo
+```
+
+In the camera window, press **1** upright, **2** slouched, **3** forward head or **4** leaning sideways. After a 3-second
+countdown it saves a burst of 10 frames, half a second apart. **x** stops a burst, **u** undoes the last one, **q** quits.
+Frames are only saved while the face and shoulders are fully visible. `--help` lists the options (burst size, camera, ...).
+
+- **Use a new person ID for each person.** Evaluation leaves one person out, so more people helps more than more photos of the same people.
+- **Vary each posture**: lean left and right, slouch a little and a lot, move slightly during a burst, and try different chairs and lighting.
+- **Aim for a similar number of samples per class**; the window shows the running counts.
+
+Then:
+- **Photos:** upload them to the shared Drive, rerun `preprocessing.ipynb`, and commit the new `landmarks_raw.csv`.
+- **`--no-images`:** commit `landmarks_extra.csv`. Nothing to upload or preprocess; `training.ipynb` reads it directly.
+
+Both must use the same pose model (`full` by default, `--pose-model` to change).
 
 ## Status
 
 - [x] Landmark extraction, features, baselines, model comparison
-- [ ] More data: currently 24 images of one person, so scores are not yet meaningful
+- [x] Webcam capture tool
+- [ ] More data: currently 66 images of 3 people; leave-one-person-out macro-F1 is about 0.6 (target 0.85)
 - [ ] Live webcam app with smoothing and alerts
