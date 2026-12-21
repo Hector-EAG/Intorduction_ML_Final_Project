@@ -16,7 +16,7 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 N_UPPER = 13  # landmarks 0..12
 
-# Body-geometry features: scaled by shoulder width, so they do not depend on
+# Body-geometry features: scaled by shoulder width or head size, so they do not depend on
 # how far the user sits from the camera.
 BODY_FEATURES = [
     "neck_lean_deg",      # ear midpoint -> shoulder midpoint, angle from vertical
@@ -29,6 +29,9 @@ BODY_FEATURES = [
     "ear_width",          # ear-to-ear distance (head looks bigger when pushed forward)
     "eye_width",          # eye-to-eye distance
     "nose_depth",         # MediaPipe z: how far the nose is in front of the shoulders
+    "eye_sh_by_shoulders",  # distance from the eye midpoint to the shoulder line, / shoulder width
+    "eye_sh_by_eyes",       # same distance, / eye-to-eye distance (head-size scale)
+    
 ]
 
 # Where the body sits in the frame. Useful for one fixed camera, but they
@@ -75,6 +78,13 @@ def compute_features(xyz, aspect):
 
     sw = np.linalg.norm(sh_l[:2] - sh_r[:2])  # shoulder width
     sw = max(sw, 1e-6)
+    
+    # Perpendicular distance from the eye midpoint to the shoulder line
+    eye_mid = (eye_l + eye_r) / 2
+    d = sh_l[:2] - sh_r[:2]
+    normal = np.array([-d[1], d[0]]) / sw          # unit normal of the shoulder line
+    eye_sh = abs(float(np.dot(eye_mid[:2] - sh_mid[:2], normal)))
+    eye_w = max(float(np.linalg.norm(eye_l[:2] - eye_r[:2])), 1e-6)
 
     neck = ear_mid[:2] - sh_mid[:2]  # points up the neck (image y grows downward)
     return {
@@ -88,6 +98,8 @@ def compute_features(xyz, aspect):
         "ear_width": float(np.linalg.norm(ear_l[:2] - ear_r[:2]) / sw),
         "eye_width": float(np.linalg.norm(eye_l[:2] - eye_r[:2]) / sw),
         "nose_depth": float((sh_mid[2] - nose[2]) / sw),
+        "eye_sh_by_shoulders": float(eye_sh / sw),
+        "eye_sh_by_eyes": float(eye_sh / eye_w),
         "shoulder_y": float(sh_mid[1]),
         "shoulder_size": float(sw),
     }

@@ -5,3 +5,7 @@ __pycache__/
 
 # MediaPipe pose models: downloaded automatically by the notebook (5-30 MB each)
 models/*.task
+
+# Does not show the images of the volunteers to keep privacy
+data/
+*.zip
