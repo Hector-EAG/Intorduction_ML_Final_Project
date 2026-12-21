@@ -16,6 +16,7 @@ Pipeline: webcam frame → [MediaPipe Pose](https://ai.google.dev/edge/mediapipe
 | `training/training.ipynb` | Reads both CSVs, computes features, compares models, saves the best one. |
 | `training/posture.py` | Feature code, shared by training and the live app. |
 | `models/posture_clf.joblib` | Trained classifier with its feature list and the pose model it expects. |
+| `app/live.py` | Live webcam app: classifies posture in real time and alerts on bad posture. |
 
 ## Running the notebooks
 
@@ -31,6 +32,22 @@ pip install -r requirements.txt ipykernel
 ```
 
 Then open a notebook and choose `.venv` as the kernel. To run `preprocessing.ipynb` locally, download the images from the Drive into `data/`. MediaPipe pose models download to `models/` on first run.
+
+## Running the live app
+
+From the repo root, with the environment from *Running the notebooks* active (it needs `models/posture_clf.joblib`;
+retrain it with `training/training.ipynb` after adding data):
+
+```bash
+python app/live.py                    # webcam
+python app/live.py --alert-after 10   # alert after 10 s of bad posture (default 20)
+python app/live.py --video clip.mp4   # a recorded video instead of the webcam
+```
+
+The window shows the posture, the model's probability for each class and how long the posture has been bad.
+After `--alert-after` seconds of bad posture it shows advice and beeps, then repeats every `--repeat` seconds (default 30) until you sit upright.
+Predictions are smoothed over about 1 s (`--smooth`), and frames without the face and both shoulders visible are skipped.
+Keys: **m** mute, **r** reset the session statistics, **q** quit. Nothing is saved to disk. `--help` lists all options.
 
 ## Adding data
 
@@ -59,5 +76,5 @@ Both must use the same pose model (`full` by default, `--pose-model` to change).
 
 - [x] Landmark extraction, features, baselines, model comparison
 - [x] Webcam capture tool
-- [ ] More data: currently 66 images of 3 people; leave-one-person-out macro-F1 is about 0.6 (target 0.85)
-- [ ] Live webcam app with smoothing and alerts
+- [ ] More data: currently 66 images of 3 people; leave-one-person-out macro-F1 is about 0.68 (target 0.85)
+- [x] Live webcam app with smoothing and alerts
