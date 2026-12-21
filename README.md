@@ -40,12 +40,12 @@ retrain it with `training/training.ipynb` after adding data):
 
 ```bash
 python app/live.py                    # webcam
-python app/live.py --alert-after 10   # alert after 10 s of bad posture (default 20)
+python app/live.py --alert-after 10   # alarm after 10 s of bad posture (default 20)
 python app/live.py --video clip.mp4   # a recorded video instead of the webcam
 ```
 
 The window shows the posture, the model's probability for each class and how long the posture has been bad.
-After `--alert-after` seconds of bad posture it shows advice and beeps, then repeats every `--repeat` seconds (default 30) until you sit upright.
+After `--alert-after` seconds of bad posture an alarm switches on: a red frame, advice for that posture and a beep every second (`--beep-every`). It stays on until you sit upright.
 Predictions are smoothed over about 1 s (`--smooth`), and frames without the face and both shoulders visible are skipped.
 Keys: **m** mute, **r** reset the session statistics, **q** quit. Nothing is saved to disk. `--help` lists all options.
 

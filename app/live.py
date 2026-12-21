@@ -6,7 +6,10 @@ Pipeline, for every webcam frame:
 
 Usage, from the repo root with the project's Python environment:
     python app/live.py
-    python app/live.py --alert-after 10          # alert after 10 s of bad posture
+    python app/live.py --alert-after 10          # alarm after 10 s of bad posture
+
+The alarm (red frame, advice, a beep every second) switches on after --alert-after
+seconds of bad posture and stays on until the user sits upright again.
     python app/live.py --video clip.mp4          # run on a recorded video instead of the webcam
 
 Controls, in the camera window:
@@ -100,28 +103,32 @@ class PostureMonitor:
       not flip the label.
     - Uncertain: if the smoothed top probability is below `min_confidence`, the label
       is "uncertain" and does not count as good or bad posture.
-    - Alert: fires once bad posture (any class but upright) has lasted `alert_after_s`
-      seconds; then repeats every `repeat_s` seconds while the posture stays bad.
-      Sitting upright again resets the timer.
-    Frames without a usable pose (face or shoulders hidden) pause the timers.
+    - Alarm: switches on once bad posture (any class but upright) has lasted
+      `alert_after_s` seconds, and stays on until the user sits upright again,
+      which also resets the timer.
+    Frames without a usable pose (face or shoulders hidden) and "uncertain" frames
+    pause the timer: they neither add to it nor reset it, so an alarm that is on stays on.
     """
 
-    def __init__(self, bundle, smooth_s=1.0, min_confidence=0.5, alert_after_s=20.0, repeat_s=30.0):
+    def __init__(self, bundle, smooth_s=1.0, min_confidence=0.5, alert_after_s=20.0):
         self.model = bundle["model"]
         self.features = list(bundle["features"])
         self.classes = list(self.model.classes_)
         self.smooth_s = smooth_s
         self.min_confidence = min_confidence
         self.alert_after_s = alert_after_s
-        self.repeat_s = repeat_s
         self.reset()
 
     def reset(self):
         self.probs = None              # smoothed probabilities, in self.classes order
         self.last_t = None
         self.bad_s = 0.0               # how long the current bad-posture stretch has lasted
-        self.next_alert_s = self.alert_after_s
         self.time_in = {c: 0.0 for c in self.classes + ["uncertain"]}  # session statistics
+
+    @property
+    def alarm(self):
+        """True while the alarm is on: bad posture for at least alert_after_s seconds."""
+        return self.bad_s >= self.alert_after_s
 
     def _frame_probs(self, landmarks, img_w, img_h):
         """Class probabilities for one frame, from the same features as in training."""
@@ -136,15 +143,17 @@ class PostureMonitor:
         """Process one frame taken at time t (seconds). landmarks is None when no person was found.
 
         Returns a dict: status ('ok' or 'no_pose'), label, confidence, probs {class: p},
-        bad_s (seconds of bad posture so far) and alert (True on the frames where an alert fires).
+        bad_s (seconds of bad posture so far), alarm (True while the alarm is on) and
+        alarm_started (True only on the frame where it switches on).
         """
         dt = 0.0 if self.last_t is None else min(t - self.last_t, 1.0)  # cap gaps, e.g. after a freeze
         self.last_t = t
+        was_on = self.alarm
 
         if landmarks is None or not posture.shoulders_visible([lm.visibility for lm in landmarks]):
-            # No reliable pose: keep the last estimate on hold and pause the timers.
-            return {"status": "no_pose", "label": None, "confidence": 0.0,
-                    "probs": self._probs_dict(), "bad_s": self.bad_s, "alert": False}
+            # No reliable pose: keep the last estimate on hold and pause the timer.
+            return {"status": "no_pose", "label": None, "confidence": 0.0, "probs": self._probs_dict(),
+                    "bad_s": self.bad_s, "alarm": self.alarm, "alarm_started": False}
 
         p = self._frame_probs(landmarks, img_w, img_h)
         if self.probs is None:
@@ -159,16 +168,12 @@ class PostureMonitor:
         label = self.classes[k] if confidence >= self.min_confidence else "uncertain"
         self.time_in[label] += dt
 
-        alert = False
         if label == GOOD:
-            self.bad_s, self.next_alert_s = 0.0, self.alert_after_s
+            self.bad_s = 0.0           # sitting upright switches the alarm off and resets the timer
         elif label != "uncertain":     # uncertain frames neither add to nor reset the timer
             self.bad_s += dt
-            if self.bad_s >= self.next_alert_s:
-                alert = True
-                self.next_alert_s += self.repeat_s
-        return {"status": "ok", "label": label, "confidence": confidence,
-                "probs": self._probs_dict(), "bad_s": self.bad_s, "alert": alert}
+        return {"status": "ok", "label": label, "confidence": confidence, "probs": self._probs_dict(),
+                "bad_s": self.bad_s, "alarm": self.alarm, "alarm_started": self.alarm and not was_on}
 
     def _probs_dict(self):
         if self.probs is None:
@@ -216,7 +221,7 @@ def draw_pose(view, landmarks, color):
         cv2.circle(view, pt(i), 4, (25, 25, 25), 1, cv2.LINE_AA)
 
 
-def draw_hud(view, res, monitor, alerting, muted, fps):
+def draw_hud(view, res, monitor, muted, fps):
     h, w = view.shape[:2]
 
     # Top band: current posture and how sure the model is.
@@ -243,18 +248,22 @@ def draw_hud(view, res, monitor, alerting, muted, fps):
 
     # Bottom band: bad-posture timer, session share upright, controls.
     shade(view, h - 64, h)
-    if res["bad_s"] > 0:
-        text(view, f"Bad posture for {res['bad_s']:.0f} s (alert at {monitor.alert_after_s:.0f} s)",
+    if res["alarm"]:
+        text(view, f"Bad posture for {res['bad_s']:.0f} s: sit upright to stop the alarm",
+             (14, h - 38), 0.6, (110, 110, 255), 2)
+    elif res["bad_s"] > 0:
+        text(view, f"Bad posture for {res['bad_s']:.0f} s (alarm at {monitor.alert_after_s:.0f} s)",
              (14, h - 38), 0.6, (120, 200, 255))
     share = monitor.summary().get(GOOD)
     if share is not None:
         text(view, f"Upright this session: {share:.0%}", (14, h - 14), 0.55)
     text(view, f"m: {'unmute' if muted else 'mute'}   r: reset   q: quit", (w - 260, h - 14), 0.5, GRAY)
 
-    # Alert: red frame and advice in the middle of the screen.
-    if alerting and res["status"] == "ok" and res["label"] in ADVICE:
+    # Alarm: red frame and advice in the middle of the screen, for as long as the alarm is on.
+    if res["alarm"]:
         cv2.rectangle(view, (0, 0), (w - 1, h - 1), ALERT_BGR, 10)
-        msg = ADVICE[res["label"]]
+        # Advice for the current posture; a generic one while it is unknown (pose hidden, not sure).
+        msg = ADVICE.get(res["label"], "Sit up straight")
         (tw, th), _ = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
         x, y = (w - tw) // 2, h // 2
         cv2.rectangle(view, (x - 16, y - th - 16), (x + tw + 16, y + 16), ALERT_BGR, -1)
@@ -288,8 +297,10 @@ def parse_args():
     p.add_argument("--video", help="video file to use instead of the webcam (for testing)")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
-    p.add_argument("--alert-after", type=float, default=20, help="seconds of bad posture before an alert (default 20)")
-    p.add_argument("--repeat", type=float, default=30, help="seconds between repeated alerts (default 30)")
+    p.add_argument("--alert-after", type=float, default=20,
+                   help="seconds of bad posture before the alarm switches on (default 20)")
+    p.add_argument("--beep-every", type=float, default=1.0,
+                   help="seconds between beeps while the alarm is on (default 1.0)")
     p.add_argument("--smooth", type=float, default=1.0, help="smoothing time constant in seconds (default 1.0)")
     p.add_argument("--min-confidence", type=float, default=0.5,
                    help="below this smoothed probability the label is 'not sure' (default 0.5)")
@@ -304,14 +315,14 @@ def main():
           f"{len(bundle.get('people', []))} people (cross-validated macro-F1 {bundle.get('cv_macro_f1', float('nan')):.2f})")
 
     monitor = PostureMonitor(bundle, smooth_s=args.smooth, min_confidence=args.min_confidence,
-                             alert_after_s=args.alert_after, repeat_s=args.repeat)
+                             alert_after_s=args.alert_after)
     # The model was trained on landmarks from one pose model: use the same one here.
     detector = make_detector(bundle["pose_model"])
     cap = open_source(args)
     video_fps = cap.get(cv2.CAP_PROP_FPS) if args.video else 0
     video_fps = video_fps if video_fps and video_fps > 0 else 30.0
 
-    muted, alert_until, fps, frame_i = args.no_sound, 0.0, 0.0, 0
+    muted, last_beep, fps, frame_i = args.no_sound, None, 0.0, 0
     t_start, t_prev = time.monotonic(), None
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
     try:
@@ -333,12 +344,19 @@ def main():
             landmarks = result.pose_landmarks[0] if result.pose_landmarks else None
             res = monitor.update(landmarks, w, h, t)
 
-            if res["alert"]:
-                alert_until = t + 4.0  # keep the alert on screen for 4 seconds
-                print(f"[{t:6.0f} s] Alert: {CLASS_TEXT[res['label']]} for {res['bad_s']:.0f} s")
-                if not muted:
+            if res["alarm_started"]:
+                print(f"[{t:6.0f} s] Alarm on: {CLASS_TEXT[res['label']]} for {res['bad_s']:.0f} s")
+            elif last_beep is not None and not res["alarm"]:
+                print(f"[{t:6.0f} s] Alarm off: back to upright")
+            # While the alarm is on, beep every --beep-every seconds until the user sits upright.
+            if res["alarm"]:
+                if not muted and (last_beep is None or t - last_beep >= args.beep_every):
                     beep()
-            alerting = t < alert_until and res["label"] != GOOD
+                    last_beep = t
+                elif last_beep is None:
+                    last_beep = t  # muted: still remember the alarm is on, for the "off" message
+            else:
+                last_beep = None
 
             # Processing speed, smoothed so the number on screen is readable.
             now = time.monotonic()
@@ -354,7 +372,7 @@ def main():
             if landmarks is not None:
                 color = CLASS_BGR.get(res["label"], (255, 255, 255))
                 draw_pose(view, landmarks, color)
-            draw_hud(view, res, monitor, alerting, muted, fps)
+            draw_hud(view, res, monitor, muted, fps)
             cv2.imshow(WINDOW, view)
 
             key = cv2.waitKey(1) & 0xFF
@@ -363,8 +381,8 @@ def main():
             if key == ord("m"):
                 muted = not muted
             elif key == ord("r"):
-                monitor.reset()
-                alert_until = 0.0
+                monitor.reset()   # also switches the alarm off
+                last_beep = None
     finally:
         cap.release()
         detector.close()
