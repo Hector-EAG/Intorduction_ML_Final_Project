@@ -32,6 +32,10 @@ BODY_FEATURES = [
     "eye_sh_by_shoulders",  # distance from the eye midpoint to the shoulder line, / shoulder width
     "eye_sh_by_eyes",       # same distance, / eye-to-eye distance (head-size scale)
     
+    "eye_ear_dy",           # eyes below the ear midpoint, / ear width (grows when the head tilts down)
+    "nose_below_eyes",      # nose below the eye midpoint, / eye width (face looks shorter when looking down)
+    "mouth_below_nose",     # mouth below the nose, / eye width
+    "eye_ear_ratio",        # eye width / ear width (perspective: grows when the head nears the camera)
 ]
 
 # Where the body sits in the frame. Useful for one fixed camera, but they
@@ -72,19 +76,19 @@ def compute_features(xyz, aspect):
     ear_l, ear_r = p[7], p[8]
     eye_l, eye_r = p[2], p[5]
     sh_l, sh_r = p[11], p[12]
+    eye_mid = (eye_l + eye_r) / 2
     ear_mid = (ear_l + ear_r) / 2
     mouth_mid = (p[9] + p[10]) / 2
     sh_mid = (sh_l + sh_r) / 2
 
-    sw = np.linalg.norm(sh_l[:2] - sh_r[:2])  # shoulder width
-    sw = max(sw, 1e-6)
-    
+    sw = max(float(np.linalg.norm(sh_l[:2] - sh_r[:2])), 1e-6)     # shoulder width
+    eye_w = max(float(np.linalg.norm(eye_l[:2] - eye_r[:2])), 1e-6)  # eye-to-eye distance
+    ear_w = max(float(np.linalg.norm(ear_l[:2] - ear_r[:2])), 1e-6)  # ear-to-ear distance
+
     # Perpendicular distance from the eye midpoint to the shoulder line
-    eye_mid = (eye_l + eye_r) / 2
     d = sh_l[:2] - sh_r[:2]
     normal = np.array([-d[1], d[0]]) / sw          # unit normal of the shoulder line
     eye_sh = abs(float(np.dot(eye_mid[:2] - sh_mid[:2], normal)))
-    eye_w = max(float(np.linalg.norm(eye_l[:2] - eye_r[:2])), 1e-6)
 
     neck = ear_mid[:2] - sh_mid[:2]  # points up the neck (image y grows downward)
     return {
@@ -95,11 +99,15 @@ def compute_features(xyz, aspect):
         "ear_height": float((sh_mid[1] - ear_mid[1]) / sw),
         "nose_height": float((sh_mid[1] - nose[1]) / sw),
         "mouth_height": float((sh_mid[1] - mouth_mid[1]) / sw),
-        "ear_width": float(np.linalg.norm(ear_l[:2] - ear_r[:2]) / sw),
-        "eye_width": float(np.linalg.norm(eye_l[:2] - eye_r[:2]) / sw),
-        "nose_depth": float((sh_mid[2] - nose[2]) / sw),
+        "ear_width": float(ear_w / sw),
+        "eye_width": float(eye_w / sw),
         "eye_sh_by_shoulders": float(eye_sh / sw),
         "eye_sh_by_eyes": float(eye_sh / eye_w),
+        "eye_ear_dy": float((eye_mid[1] - ear_mid[1]) / ear_w),
+        "nose_below_eyes": float((nose[1] - eye_mid[1]) / eye_w),
+        "mouth_below_nose": float((mouth_mid[1] - nose[1]) / eye_w),
+        "eye_ear_ratio": float(eye_w / ear_w),
+        "nose_depth": float((sh_mid[2] - nose[2]) / sw),
         "shoulder_y": float(sh_mid[1]),
         "shoulder_size": float(sw),
     }
