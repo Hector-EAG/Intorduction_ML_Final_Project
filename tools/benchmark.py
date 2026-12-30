@@ -71,8 +71,13 @@ def grab_frame(index, width, height):
     return frame
 
 
-def time_steps(bundle, frame, n):
-    """Time each processing step on one frame. Returns {step: ms} or None if no person is found."""
+def time_steps(bundle, frame, n, rounds):
+    """Time each processing step on one frame, in `rounds` separate rounds of n calls.
+
+    Repeating matters: on laptops with fast and efficient CPU cores, Windows may move the
+    process between them, so one round can be 2-3 times slower than another. Returns
+    {step: [ms per round]} (the 'total' entry sums the steps of each round), or None if
+    no person is found in the frame."""
     detector = live.make_detector(bundle["pose_model"])
     h, w = frame.shape[:2]
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -88,13 +93,21 @@ def time_steps(bundle, frame, n):
         return None
     lms = result.pose_landmarks[0]
     X = pd.DataFrame([posture.features_from_mediapipe(lms, w, h)])[bundle["features"]]
-    times = {
-        "pose": mean_ms(pose, n),
-        "features": mean_ms(lambda: posture.features_from_mediapipe(lms, w, h), n * 5),
-        "model": mean_ms(lambda: bundle["model"].predict_proba(X), n),
-    }
+    times = {"pose": [], "features": [], "model": [], "total": []}
+    for _ in range(rounds):
+        r = {"pose": mean_ms(pose, n),
+             "features": mean_ms(lambda: posture.features_from_mediapipe(lms, w, h), n * 5),
+             "model": mean_ms(lambda: bundle["model"].predict_proba(X), n)}
+        for step, ms in r.items():
+            times[step].append(ms)
+        times["total"].append(sum(r.values()))
     detector.close()
     return times
+
+
+def summary(values, digits=1):
+    """'median (min-max)' of a list of measurements, as text."""
+    return f"{np.median(values):.{digits}f} ({min(values):.{digits}f}-{max(values):.{digits}f})"
 
 
 def app_loop_rate(bundle, index, width, height, seconds):
@@ -132,7 +145,9 @@ def main():
     p.add_argument("--no-camera", action="store_true", help="skip the webcam tests (needs --image)")
     p.add_argument("--image", type=Path, help="time the processing steps on this photo instead of a webcam frame")
     p.add_argument("--seconds", type=float, default=4, help="duration of each webcam measurement (default 4)")
-    p.add_argument("--repeats", type=int, default=60, help="calls per processing step (default 60)")
+    p.add_argument("--repeats", type=int, default=60, help="calls per processing step in each round (default 60)")
+    p.add_argument("--rounds", type=int, default=5,
+                   help="rounds of timing; the table shows the median and the min-max range (default 5)")
     p.add_argument("--model", type=Path, default=live.DEFAULT_MODEL)
     args = p.parse_args()
     if args.no_camera and not args.image:
@@ -153,20 +168,20 @@ def main():
         frame = grab_frame(args.camera, app_w, app_h)
         source = "webcam frame"
     h, w = frame.shape[:2]
-    times = time_steps(bundle, frame, args.repeats)
+    times = time_steps(bundle, frame, args.repeats, args.rounds)
     if times is None:
         # Without a person the classifier never runs, so per-step times would be meaningless.
         print("No person found in the webcam frame: skipping the per-step times "
               "(sit in front of the camera, or use --image).")
         rows.append(("Processing per step", "not measured: no person in front of the camera"))
     else:
-        total = sum(times.values())
-        rows += [(f"MediaPipe pose, '{bundle['pose_model']}' model ({source}, {w}x{h})", f"{times['pose']:.1f} ms"),
-                 (f"Feature extraction ({len(bundle['features'])} features)", f"{times['features']:.2f} ms"),
+        fps = [1000 / t for t in times["total"]]
+        rows += [(f"MediaPipe pose, '{bundle['pose_model']}' model ({source}, {w}x{h})", f"{summary(times['pose'])} ms"),
+                 (f"Feature extraction ({len(bundle['features'])} features)", f"{summary(times['features'], 2)} ms"),
                  (f"Classifier: {type(bundle['model']).__name__}"
                   + (f" ({bundle['model'].n_estimators} trees)" if hasattr(bundle['model'], "n_estimators") else ""),
-                  f"{times['model']:.1f} ms"),
-                 ("**Processing total per frame**", f"**{total:.1f} ms = {1000 / total:.1f} FPS**")]
+                  f"{summary(times['model'])} ms"),
+                 ("**Processing total per frame**", f"**{summary(times['total'])} ms = {summary(fps)} FPS**")]
 
     # 2. Webcam delivery rate at two resolutions, and 3. the app's real loop at its default resolution.
     if not args.no_camera:
@@ -184,11 +199,15 @@ def main():
           f"opencv {cv2.__version__}, numpy {np.__version__}")
     print(f"- Model: {args.model.name}, trained on {bundle.get('n_images', '?')} images of "
           f"{len(bundle.get('people', []))} people")
-    print(f"- Each processing step averaged over {args.repeats} calls; each webcam test lasts {args.seconds:g} s\n")
+    print(f"- Processing: {args.rounds} rounds of {args.repeats} calls per step; shown as median (min-max) over the rounds")
+    print(f"- Each webcam test lasts {args.seconds:g} s\n")
     print("| Measurement | Result |\n| --- | --- |")
     for name, value in rows:
         print(f"| {name} | {value} |")
     print("\nThe live app runs at the lower of the processing rate and the webcam rate.")
+    if times is not None and max(times["total"]) > 1.5 * min(times["total"]):
+        print("Note: processing times varied a lot between rounds. On CPUs with performance and efficiency cores,\n"
+              "Windows may run the process on either; report the median and the range, not a single round.")
     if not args.no_camera and found < 0.9:
         print("Note: no person was in front of the camera for much of the live-app test; "
               "without a person the classifier is skipped, so that FPS is optimistic. Rerun seated.")

@@ -61,9 +61,18 @@ Measure both on your machine, seated in front of the camera in normal light (web
 python tools/benchmark.py
 ```
 
-It prints a Markdown table with the machine and library versions. On a laptop with an Intel CPU (20 logical cores) it measured
-about 25 ms per frame of processing (MediaPipe pose ~16 ms, random forest ~7-8 ms), so about 40 FPS, and a webcam rate of 30 FPS
-at 640×480: the live app runs at about 30 FPS.
+It prints a Markdown table with the machine and library versions, and repeats the timing in several rounds
+(median and min-max). On a laptop with an Intel CPU that has performance and efficiency cores (20 logical cores):
+
+| Measurement | Result |
+| --- | --- |
+| Processing per frame (MediaPipe pose 13-44 ms + features <0.1 ms + random forest 7-24 ms) | 20-67 ms, i.e. 15-49 FPS |
+| Webcam frame rate at 640×480 / 1280×720 | 30 FPS / 8 FPS |
+| Live app with the webcam at 640×480, person seated | 17-30 FPS |
+| Live app on a recorded video, window shown (including startup) | 20-21 FPS |
+
+Processing time depends on which cores Windows uses: about 20 ms per frame on the fast cores, up to about 65 ms on
+the efficient ones. In every measurement processing stayed at or above the 15 FPS target.
 
 ## Adding data
 
@@ -93,4 +102,4 @@ Both must use the same pose model (`full` by default, `--pose-model` to change).
 - [x] Landmark extraction, features, baselines, model comparison
 - [x] Webcam capture tool
 - [ ] More data: currently 194 images of 6 people; leave-one-person-out macro-F1 is about 0.69 (target 0.85)
-- [x] Live webcam app with smoothing and alerts (about 30 FPS)
+- [x] Live webcam app with smoothing and alerts (15 FPS or more on a laptop CPU)
