@@ -50,29 +50,17 @@ The window shows the posture, the model's probability for each class and how lon
 After `--alert-after` seconds of bad posture an alarm switches on: a red frame, advice for that posture and a beep every second (`--beep-every`). It stays on until you sit upright.
 Predictions are smoothed over about 1 s (`--smooth`), and frames without the face and both shoulders visible are skipped.
 Keys: **m** mute, **r** reset the session statistics, **q** quit. Nothing is saved to disk. `--help` lists all options.
-The camera runs at 640×480 by default (`--width`, `--height`): many laptop webcams deliver 30 FPS there but only about 8 FPS at 1280×720.
+The camera runs at 640×480 by default (`--width`, `--height`).
 
 ## Speed
 
-The live app runs at the lower of two rates: how fast the pipeline processes a frame, and how fast the webcam delivers frames.
-Measure both on your machine, seated in front of the camera in normal light (webcams slow down in the dark):
+Measured in Google Colab, the pipeline processed 17 FPS with MediaPipe's `lite` pose model, 11.1 FPS with `full`
+(the one used) and 3.6 FPS with `heavy`. `tools/benchmark.py` measures the processing time per step and the webcam
+frame rate on your own machine:
 
 ```bash
 python tools/benchmark.py
 ```
-
-It prints a Markdown table with the machine and library versions, and repeats the timing in several rounds
-(median and min-max). On a laptop with an Intel CPU that has performance and efficiency cores (20 logical cores):
-
-| Measurement | Result |
-| --- | --- |
-| Processing per frame (MediaPipe pose 13-44 ms + features <0.1 ms + random forest 7-24 ms) | 20-67 ms, i.e. 15-49 FPS |
-| Webcam frame rate at 640×480 / 1280×720 | 30 FPS / 8 FPS |
-| Live app with the webcam at 640×480, person seated | 17-30 FPS |
-| Live app on a recorded video, window shown (including startup) | 20-21 FPS |
-
-Processing time depends on which cores Windows uses: about 20 ms per frame on the fast cores, up to about 65 ms on
-the efficient ones. In every measurement processing stayed at or above the 15 FPS target.
 
 ## Adding data
 
@@ -102,4 +90,4 @@ Both must use the same pose model (`full` by default, `--pose-model` to change).
 - [x] Landmark extraction, features, baselines, model comparison
 - [x] Webcam capture tool
 - [ ] More data: currently 194 images of 6 people; leave-one-person-out macro-F1 is about 0.69 (target 0.85)
-- [x] Live webcam app with smoothing and alerts (15 FPS or more on a laptop CPU)
+- [x] Live webcam app with smoothing and alerts
