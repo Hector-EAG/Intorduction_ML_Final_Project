@@ -318,8 +318,11 @@ def parse_args():
     p.add_argument("--model", type=Path, default=DEFAULT_MODEL, help="trained model (default models/posture_clf.joblib)")
     p.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
     p.add_argument("--video", help="video file to use instead of the webcam (for testing)")
-    p.add_argument("--width", type=int, default=1280)
-    p.add_argument("--height", type=int, default=720)
+    # 640x480 by default: many laptop webcams deliver 30 FPS there but only ~8 FPS at 1280x720.
+    # It costs no accuracy: MediaPipe downsizes every frame (to 256x256) before finding the pose,
+    # and the features are scaled by shoulder width, so they do not depend on the resolution.
+    p.add_argument("--width", type=int, default=640, help="camera width in pixels (default 640)")
+    p.add_argument("--height", type=int, default=480, help="camera height in pixels (default 480)")
     p.add_argument("--alert-after", type=float, default=20,
                    help="seconds of bad posture before the alarm switches on (default 20)")
     p.add_argument("--beep-every", type=float, default=1.0,
