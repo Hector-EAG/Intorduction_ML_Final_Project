@@ -17,13 +17,15 @@ Pipeline: webcam frame → [MediaPipe Pose](https://ai.google.dev/edge/mediapipe
 | `training/posture.py` | Feature code, shared by training and the live app. |
 | `models/posture_clf.joblib` | Trained classifier with its feature list and the pose model it expects. |
 | `app/live.py` | Live webcam app: classifies posture in real time and alerts on bad posture. |
+| `tools/benchmark.py` | Speed benchmark: processing time per step and webcam frame rate (see *Speed*). |
 
 ## Running the notebooks
 
 **Colab:** open a notebook with the badge at its top; it clones this repo. For `preprocessing.ipynb`, first upload the images
 as `data.zip` (with a `data/` folder inside) to the Colab file panel. `training.ipynb` needs no images.
 
-**Locally:** use Python 3.10–3.12 (MediaPipe does not support newer versions yet).
+**Locally:** use Python 3.10–3.12 (MediaPipe does not support newer versions yet). `requirements.txt` pins
+`scikit-learn==1.6.1`, the version the model was saved with: other versions may fail to load `posture_clf.joblib`.
 
 ```bash
 python -m venv .venv
@@ -48,6 +50,20 @@ The window shows the posture, the model's probability for each class and how lon
 After `--alert-after` seconds of bad posture an alarm switches on: a red frame, advice for that posture and a beep every second (`--beep-every`). It stays on until you sit upright.
 Predictions are smoothed over about 1 s (`--smooth`), and frames without the face and both shoulders visible are skipped.
 Keys: **m** mute, **r** reset the session statistics, **q** quit. Nothing is saved to disk. `--help` lists all options.
+The camera runs at 640×480 by default (`--width`, `--height`): many laptop webcams deliver 30 FPS there but only about 8 FPS at 1280×720.
+
+## Speed
+
+The live app runs at the lower of two rates: how fast the pipeline processes a frame, and how fast the webcam delivers frames.
+Measure both on your machine, seated in front of the camera in normal light (webcams slow down in the dark):
+
+```bash
+python tools/benchmark.py
+```
+
+It prints a Markdown table with the machine and library versions. On a laptop with an Intel CPU (20 logical cores) it measured
+about 25 ms per frame of processing (MediaPipe pose ~16 ms, random forest ~7-8 ms), so about 40 FPS, and a webcam rate of 30 FPS
+at 640×480: the live app runs at about 30 FPS.
 
 ## Adding data
 
@@ -76,5 +92,5 @@ Both must use the same pose model (`full` by default, `--pose-model` to change).
 
 - [x] Landmark extraction, features, baselines, model comparison
 - [x] Webcam capture tool
-- [ ] More data: currently 66 images of 3 people; leave-one-person-out macro-F1 is about 0.68 (target 0.85)
-- [x] Live webcam app with smoothing and alerts
+- [ ] More data: currently 194 images of 6 people; leave-one-person-out macro-F1 is about 0.69 (target 0.85)
+- [x] Live webcam app with smoothing and alerts (about 30 FPS)
