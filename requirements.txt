@@ -1,7 +1,9 @@
 # Python 3.10-3.12 (MediaPipe does not support newer versions yet)
 mediapipe
 opencv-python
-scikit-learn
+# Pinned: models/posture_clf.joblib can only be loaded by the scikit-learn version that saved it
+# (1.6.1, as on Colab). Change it together with retraining the model.
+scikit-learn==1.6.1
 pandas
 matplotlib
 joblib

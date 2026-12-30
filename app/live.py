@@ -23,6 +23,7 @@ import argparse
 import sys
 import time
 import urllib.request
+import warnings
 from pathlib import Path
 
 import cv2
@@ -30,6 +31,8 @@ import joblib
 import mediapipe as mp
 import numpy as np
 import pandas as pd
+import sklearn
+from sklearn.exceptions import InconsistentVersionWarning
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
@@ -62,7 +65,27 @@ def load_bundle(path):
     """Load the classifier saved by training.ipynb, with its feature list and pose model."""
     if not path.exists():
         sys.exit(f"Missing {path}. Run training/training.ipynb first to train and save the model.")
-    bundle = joblib.load(path)
+
+    # A model file can only be loaded reliably by the scikit-learn version that saved it.
+    # Catch the version warning, to give one clear message instead of a cryptic error.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", InconsistentVersionWarning)
+        try:
+            bundle = joblib.load(path)
+            load_error = None
+        except Exception as e:  # e.g. TypeError from a much newer scikit-learn
+            bundle, load_error = None, e
+    saved = next((str(w.message.original_sklearn_version) for w in caught
+                  if issubclass(w.category, InconsistentVersionWarning)), None)
+    fix = (f"Install the version the model was saved with: pip install scikit-learn=={saved}"
+           if saved else "Install the scikit-learn version in requirements.txt, or retrain the model.")
+    if load_error is not None:
+        sys.exit(f"Could not load {path.name} with scikit-learn {sklearn.__version__} "
+                 f"({type(load_error).__name__}: {load_error}).\n{fix}")
+    if saved:
+        print(f"Warning: {path.name} was saved with scikit-learn {saved}, but {sklearn.__version__} "
+              f"is installed; predictions may be wrong.\n{fix}")
+
     missing = [f for f in bundle["features"] if f not in posture.ALL_FEATURES]
     if missing:
         sys.exit(f"The model expects features that training/posture.py does not compute: {missing}. "
