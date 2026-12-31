@@ -8,7 +8,7 @@ Pipeline: webcam frame → [MediaPipe Pose](https://ai.google.dev/edge/mediapipe
 
 | Path | What it is |
 |---|---|
-| `data/<class>/<person>_<number>.jpg` | Labeled images. **Not in git** (volunteer privacy): they live in the team's shared Google Drive. The part before the first `_` is the person ID. |
+| `data/<class>/<person>_<number>.jpg` | Labeled images. **Not in git** (volunteer privacy): they live in the team's [shared Google Drive folder](https://drive.google.com/drive/folders/1359DZRrtOBi04_nvXAIqDwt0mAxK2uHl?usp=sharing). The part before the first `_` is the person ID. |
 | `tools/capture.py` | Webcam tool that records labeled samples (see *Adding data*). |
 | `training/preprocessing.ipynb` | Images → MediaPipe landmarks → `landmarks_raw.csv`. The only step that needs the images. |
 | `landmarks_raw.csv` | MediaPipe landmarks for every image. |
@@ -33,7 +33,7 @@ python -m venv .venv
 pip install -r requirements.txt ipykernel
 ```
 
-Then open a notebook and choose `.venv` as the kernel. To run `preprocessing.ipynb` locally, download the images from the Drive into `data/`. MediaPipe pose models download to `models/` on first run.
+Then open a notebook and choose `.venv` as the kernel. To run `preprocessing.ipynb` locally, download the images from the [shared Google Drive folder](https://drive.google.com/drive/folders/1359DZRrtOBi04_nvXAIqDwt0mAxK2uHl?usp=sharing) and unzip them so they sit at `data/<class>/<person>_<number>.jpg` in the repo root. MediaPipe pose models download to `models/` on first run.
 
 ## Running the live app
 
@@ -80,7 +80,7 @@ Frames are only saved while the face and shoulders are fully visible. `--help` l
 - **Aim for a similar number of samples per class**; the window shows the running counts.
 
 Then:
-- **Photos:** upload them to the shared Drive, rerun `preprocessing.ipynb`, and commit the new `landmarks_raw.csv`.
+- **Photos:** upload them to the matching class folders in the [shared Google Drive folder](https://drive.google.com/drive/folders/1359DZRrtOBi04_nvXAIqDwt0mAxK2uHl?usp=sharing), rerun `preprocessing.ipynb`, and commit the new `landmarks_raw.csv`.
 - **`--no-images`:** commit `landmarks_extra.csv`. Nothing to upload or preprocess; `training.ipynb` reads it directly.
 
 Both must use the same pose model (`full` by default, `--pose-model` to change).
